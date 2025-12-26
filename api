@@ -1,0 +1,39 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { GoogleGenerativeAI } from '@google/generative-ai';
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  // Chỉ chấp nhận phương thức POST từ Frontend
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Chỉ chấp nhận phương thức POST' });
+  }
+
+  const { fileData, mimeType, targetJob } = req.body;
+  
+  // Sử dụng đúng cái tên bạn muốn cho Biến môi trường
+  const voltriaaiza = process.env.VOLTRIA_API_KEY; 
+
+  if (!voltriaaiza) {
+    return res.status(500).json({ error: "Lỗi: Chưa dán mã API vào Vercel với tên VOLTRIA_API_KEY!" });
+  }
+
+  try {
+    const genAI = new GoogleGenerativeAI(voltriaaiza);
+    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+
+    // Câu lệnh yêu cầu AI phân tích đúng theo cấu trúc dữ liệu của bạn
+    const prompt = `Bạn là chuyên gia phân tích CV. Hãy phân tích nội dung sau cho vị trí "${targetJob}". 
+    Hãy trả về kết quả dưới dạng JSON thuần túy, không kèm văn bản giải thích, khớp chính xác với cấu trúc AnalysisResult.`;
+
+    const result = await model.generateContent([
+      prompt,
+      { inlineData: { data: fileData, mimeType } }
+    ]);
+
+    const response = await result.response;
+    const text = response.text().replace(/```json/g, '').replace(/```/g, '');
+    
+    return res.status(200).json(JSON.parse(text));
+  } catch (error) {
+    return res.status(500).json({ error: "AI đang bận hoặc mã API sai. Hãy thử lại!" });
+  }
+}
